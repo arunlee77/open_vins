@@ -96,7 +96,7 @@ def launch_setup(context):
         arguments=[
             "-d"
             + os.path.join(
-                get_package_share_directory("ov_msckf"), "launch", "display_ros2.rviz"
+                get_package_share_directory("ov_msckf"), "launch", "display_openvins.rviz"
             ),
             "--ros-args",
             "--log-level",

@@ -1,0 +1,32 @@
+%YAML:1.0
+
+# Monocular camera + IMU extrinsics/intrinsics template.
+# TODO: replace every value below with your own Kalibr (mono + IMU) calibration.
+# These are PLACEHOLDERS (identity extrinsic, guessed intrinsics) and will give poor results.
+#
+# Calibration recipe (Kalibr):
+#   rosrun kalibr kalibr_calibrate_cameras --target <board>.yaml --bag <bag> --models pinhole-radtan --topics /cam0/image_raw
+#   rosrun kalibr kalibr_calibrate_imu_camera --target <board>.yaml --bag <bag> --imu <imu.yaml> --cams <camchain>.yaml
+# The resulting camchain contains T_cam_imu, camera_model, distortion_model/coeffs, intrinsics, resolution.
+
+cam0:
+  # TODO: T_cam_imu = transform from IMU frame to camera frame (camera-from-IMU), from Kalibr.
+  T_cam_imu:
+    - [1.0, 0.0, 0.0, 0.0]
+    - [0.0, 1.0, 0.0, 0.0]
+    - [0.0, 0.0, 1.0, 0.0]
+    - [0.0, 0.0, 0.0, 1.0]
+  cam_overlaps: []
+  camera_model: pinhole
+  # TODO: radtan (Brown-Conrady) or equidistant (fisheye); use what Kalibr produced.
+  distortion_model: radtan
+  # TODO: [k1, k2, r1, r2] for radtan (or [k1..k4] for equidistant).
+  distortion_coeffs: [0.0, 0.0, 0.0, 0.0]
+  # TODO: [fx, fy, cx, cy] in pixels.
+  intrinsics: [500.0, 500.0, 424.0, 240.0]
+  # TODO: [width, height] must match the resolution you actually feed the estimator.
+  resolution: [848, 480]
+  # Overridable at runtime with the ROS 2 parameter cam0_rostopic.
+  rostopic: /cam0/image_raw
+  # TODO: camera-to-IMU time offset in seconds (Kalibr camchain timeshift_cam_imu).
+  timeshift_cam_imu: 0.0

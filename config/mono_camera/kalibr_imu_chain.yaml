@@ -1,0 +1,46 @@
+%YAML:1.0
+
+# Monocular camera + IMU template.
+# TODO: replace the noise densities / random walks with values from your IMU datasheet
+# (or a Kalibr imu.yaml). The values below are reasonable defaults, not your sensor's.
+
+imu0:
+  # TODO: T_i_b = transform from the IMU frame to the body frame (usually identity).
+  T_i_b:
+    - [1.0, 0.0, 0.0, 0.0]
+    - [0.0, 1.0, 0.0, 0.0]
+    - [0.0, 0.0, 1.0, 0.0]
+    - [0.0, 0.0, 0.0, 1.0]
+  # TODO: continuous-time noise densities [m/s^2/sqrt(Hz)] and random walks [m/s^3/sqrt(Hz)].
+  accelerometer_noise_density: 0.00207649074
+  accelerometer_random_walk: 0.00041327852
+  gyroscope_noise_density: 0.00020544166
+  gyroscope_random_walk: 1.110622e-05
+  # Overridable at runtime with the ROS 2 parameter imu0_rostopic.
+  rostopic: /imu0
+  time_offset: 0.0
+  update_rate: 400
+  # three different modes supported:
+  # "calibrated" (same as "kalibr"), "kalibr", "rpng"
+  model: "kalibr"
+  # Leave the intrinsic matrices at identity unless you have a full IMU intrinsic calibration.
+  Tw:
+    - [ 1.0, 0.0, 0.0 ]
+    - [ 0.0, 1.0, 0.0 ]
+    - [ 0.0, 0.0, 1.0 ]
+  R_IMUtoGYRO:
+    - [ 1.0, 0.0, 0.0 ]
+    - [ 0.0, 1.0, 0.0 ]
+    - [ 0.0, 0.0, 1.0 ]
+  Ta:
+    - [ 1.0, 0.0, 0.0 ]
+    - [ 0.0, 1.0, 0.0 ]
+    - [ 0.0, 0.0, 1.0 ]
+  R_IMUtoACC:
+    - [ 1.0, 0.0, 0.0 ]
+    - [ 0.0, 1.0, 0.0 ]
+    - [ 0.0, 0.0, 1.0 ]
+  Tg:
+    - [ 1.0, 0.0, 0.0 ]
+    - [ 0.0, 1.0, 0.0 ]
+    - [ 0.0, 0.0, 1.0 ]
