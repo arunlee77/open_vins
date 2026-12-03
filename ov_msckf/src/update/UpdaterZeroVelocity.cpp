@@ -108,10 +108,16 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
 
   // If we should integrate the acceleration and say the velocity should be zero
   // Also if we should still inflate the bias based on their random walk noises
-  bool integrated_accel_constraint = false; // untested
+  bool integrated_accel_constraint = true;
   bool model_time_varying_bias = true;
   bool override_with_disparity_check = true;
   bool explicitly_enforce_zero_motion = false;
+
+  static bool printed_velocity_patch_marker = false;
+  if (!printed_velocity_patch_marker) {
+    PRINT_ERROR(RED "[ZUPT]: INTEGRATED VELOCITY PATCH ACTIVE\n" RESET);
+    printed_velocity_patch_marker = true;
+  }
 
   // Order of our Jacobian
   std::vector<std::shared_ptr<Type>> Hx_order;
@@ -274,6 +280,14 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
 
     // Finally move the state time forward
     StateHelper::EKFUpdate(state, Hx_order, H, res, R);
+
+    std::vector<std::shared_ptr<Type>> vel_order;
+    vel_order.push_back(state->_imu->v());
+    Eigen::MatrixXd H_vel = Eigen::MatrixXd::Identity(3, 3);
+    Eigen::VectorXd res_vel = -state->_imu->vel();
+    Eigen::MatrixXd R_vel = 1e-4 * Eigen::MatrixXd::Identity(3, 3);
+    StateHelper::EKFUpdate(state, vel_order, H_vel, res_vel, R_vel);
+
     state->_timestamp = timestamp;
 
   } else {
