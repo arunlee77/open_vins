@@ -152,6 +152,12 @@ protected:
   /// Last timestamp we did zero velocity update with
   double last_zupt_state_timestamp = 0.0;
 
+  /// Remaining world-frame position correction from a large ZUPT velocity update (m)
+  Eigen::Vector3d _pending_pos_correction = Eigen::Vector3d::Zero();
+
+  /// Maximum position correction applied per ZUPT call (m)
+  double _zupt_max_pos_correction = 0.05;
+
   /// Number of times we have called update
   int last_zupt_count = 0;
 };

@@ -115,7 +115,7 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
 
   static bool printed_velocity_patch_marker = false;
   if (!printed_velocity_patch_marker) {
-    PRINT_ERROR(RED "[ZUPT]: ACCEL CONSTRAINT + DIRECT VELOCITY RESET ACTIVE\n" RESET);
+    PRINT_ERROR(RED "[ZUPT]: ACCEL CONSTRAINT + SMOOTH POSITION CORRECTION ACTIVE\n" RESET);
     printed_velocity_patch_marker = true;
   }
 
@@ -253,6 +253,7 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
   if (!disparity_passed && (!chi2_passed || !velocity_passed)) {
     last_zupt_state_timestamp = 0.0;
     last_zupt_count = 0;
+    _pending_pos_correction.setZero();
     PRINT_DEBUG(YELLOW "[ZUPT]: rejected |v_IinG| = %.3f (chi2 %.3f > %.3f, disp fail, vel %s)\n" RESET, state->_imu->vel().norm(), chi2,
                 _options.chi2_multipler * chi2_check, velocity_passed ? "pass" : "fail");
     return false;
@@ -287,12 +288,18 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
     // Finally move the state time forward
     StateHelper::EKFUpdate(state, Hx_order, H, res, R);
 
+    // Do the full zero-velocity update so velocity and its covariance are corrected, but
+    // hold back the large position correction that leaks through the covariance cross-terms.
+    // It is re-applied in small steps below so the pose glides instead of teleporting.
+    Eigen::Vector3d p_before_vel_update = state->_imu->pos();
     std::vector<std::shared_ptr<Type>> vel_order;
     vel_order.push_back(state->_imu->v());
     Eigen::MatrixXd H_vel = Eigen::MatrixXd::Identity(3, 3);
     Eigen::VectorXd res_vel = -state->_imu->vel();
     Eigen::MatrixXd R_vel = 1e-4 * Eigen::MatrixXd::Identity(3, 3);
     StateHelper::EKFUpdate(state, vel_order, H_vel, res_vel, R_vel);
+    _pending_pos_correction += state->_imu->pos() - p_before_vel_update;
+    state->_imu->p()->set_value(p_before_vel_update);
 
     state->_timestamp = timestamp;
 
@@ -341,6 +348,15 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
     StateHelper::EKFUpdate(state, Hx_order, H, res, R);
     StateHelper::marginalize(state, state->_clones_IMU.at(time1_cam));
     state->_clones_IMU.erase(time1_cam);
+  }
+
+  // Apply the pending position correction in small steps so it is smooth rather than a teleport
+  if (_pending_pos_correction.norm() > 1e-9) {
+    Eigen::Vector3d step = _pending_pos_correction;
+    if (step.norm() > _zupt_max_pos_correction)
+      step *= _zupt_max_pos_correction / step.norm();
+    state->_imu->p()->set_value(state->_imu->pos() + step);
+    _pending_pos_correction -= step;
   }
 
   // Finally return
