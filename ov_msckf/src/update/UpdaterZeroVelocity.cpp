@@ -108,14 +108,14 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
 
   // If we should integrate the acceleration and say the velocity should be zero
   // Also if we should still inflate the bias based on their random walk noises
-  bool integrated_accel_constraint = true;
+  bool integrated_accel_constraint = false; // use synthetic zero-accel, not integrated zero-velocity
   bool model_time_varying_bias = true;
   bool override_with_disparity_check = true;
   bool explicitly_enforce_zero_motion = false;
 
   static bool printed_velocity_patch_marker = false;
   if (!printed_velocity_patch_marker) {
-    PRINT_ERROR(RED "[ZUPT]: INTEGRATED VELOCITY + STRICT GATING ACTIVE\n" RESET);
+    PRINT_ERROR(RED "[ZUPT]: ACCEL CONSTRAINT + DIRECT VELOCITY RESET ACTIVE\n" RESET);
     printed_velocity_patch_marker = true;
   }
 
@@ -222,10 +222,7 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
   }
 
   // Check if the image disparity
-  // NOTE: when enabled this is an additional required check, not an override of the
-  // chi2/velocity gates. Accepting a disparity-passing frame at |v| >> threshold
-  // corrupts the accel bias because the integrated-velocity residual is huge.
-  bool disparity_passed = true;
+  bool disparity_passed = false;
   if (override_with_disparity_check) {
 
     // Get the disparity statistics from this image to the previous
@@ -246,21 +243,22 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
   }
 
   // Check if we are currently zero velocity
-  // We need to pass the chi2, disparity (if enabled), and velocity threshold.
-  // NOTE: disparity must not bypass the chi2/velocity checks. Otherwise a frame with
-  // very low image motion but a large accumulated velocity is accepted and the update
-  // pulls the accel bias away from its true value.
+  // We need to pass the chi2 and not be above our velocity threshold.
+  // Disparity can override these when the image is clearly static: this is important
+  // after a long motion because the filter velocity can already be large while the
+  // platform is physically stopped. The synthetic accel constraint (not integrated
+  // velocity) is what keeps this override from corrupting the accelerometer bias.
   bool chi2_passed = (chi2 <= _options.chi2_multipler * chi2_check);
   bool velocity_passed = (state->_imu->vel().norm() <= _zupt_max_velocity);
-  if (!disparity_passed || !chi2_passed || !velocity_passed) {
+  if (!disparity_passed && (!chi2_passed || !velocity_passed)) {
     last_zupt_state_timestamp = 0.0;
     last_zupt_count = 0;
-    PRINT_DEBUG(YELLOW "[ZUPT]: rejected |v_IinG| = %.3f (chi2 %.3f > %.3f, disp %s, vel %s)\n" RESET, state->_imu->vel().norm(), chi2,
-                _options.chi2_multipler * chi2_check, disparity_passed ? "pass" : "fail", velocity_passed ? "pass" : "fail");
+    PRINT_DEBUG(YELLOW "[ZUPT]: rejected |v_IinG| = %.3f (chi2 %.3f > %.3f, disp fail, vel %s)\n" RESET, state->_imu->vel().norm(), chi2,
+                _options.chi2_multipler * chi2_check, velocity_passed ? "pass" : "fail");
     return false;
   }
-  PRINT_INFO(CYAN "[ZUPT]: accepted |v_IinG| = %.3f (chi2 %.3f < %.3f, disp pass, vel pass)\n" RESET, state->_imu->vel().norm(), chi2,
-             _options.chi2_multipler * chi2_check);
+  PRINT_INFO(CYAN "[ZUPT]: accepted |v_IinG| = %.3f (chi2 %.3f < %.3f, disp %s, vel %s)\n" RESET, state->_imu->vel().norm(), chi2,
+             _options.chi2_multipler * chi2_check, disparity_passed ? "pass" : "fail", velocity_passed ? "pass" : "fail");
 
   // Do our update, only do this update if we have previously detected
   // If we have succeeded, then we should remove the current timestamp feature tracks
