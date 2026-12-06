@@ -244,18 +244,15 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
 
   // Check if we are currently zero velocity
   // We need to pass the chi2 and not be above our velocity threshold.
-  // Disparity can override these when the image is clearly static: this is important
-  // after a long motion because the filter velocity can already be large while the
-  // platform is physically stopped. The synthetic accel constraint (not integrated
-  // velocity) is what keeps this override from corrupting the accelerometer bias.
+  // Disparity alone is not trusted as an override because blur/low texture can mimic stillness during motion.
   bool chi2_passed = (chi2 <= _options.chi2_multipler * chi2_check);
   bool velocity_passed = (state->_imu->vel().norm() <= _zupt_max_velocity);
-  if (!disparity_passed && (!chi2_passed || !velocity_passed)) {
+  if (!chi2_passed || !velocity_passed) {
     last_zupt_state_timestamp = 0.0;
     last_zupt_count = 0;
     _pending_pos_correction.setZero();
-    PRINT_DEBUG(YELLOW "[ZUPT]: rejected |v_IinG| = %.3f (chi2 %.3f > %.3f, disp fail, vel %s)\n" RESET, state->_imu->vel().norm(), chi2,
-                _options.chi2_multipler * chi2_check, velocity_passed ? "pass" : "fail");
+    PRINT_DEBUG(YELLOW "[ZUPT]: rejected |v_IinG| = %.3f (chi2 %.3f > %.3f, disp %s, vel %s)\n" RESET, state->_imu->vel().norm(), chi2,
+                _options.chi2_multipler * chi2_check, disparity_passed ? "pass" : "fail", velocity_passed ? "pass" : "fail");
     return false;
   }
   PRINT_INFO(CYAN "[ZUPT]: accepted |v_IinG| = %.3f (chi2 %.3f < %.3f, disp %s, vel %s)\n" RESET, state->_imu->vel().norm(), chi2,
