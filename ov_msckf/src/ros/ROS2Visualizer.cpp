@@ -330,7 +330,7 @@ void ROS2Visualizer::visualize_odometry(double timestamp) {
   auto odom_pose = std::make_shared<ov_type::PoseJPL>();
   odom_pose->set_value(state_plus.block(0, 0, 7, 1));
   geometry_msgs::msg::TransformStamped trans = ROSVisualizerHelper::get_stamped_transform_from_pose(_node, odom_pose, false);
-  trans.header.stamp = _node->now();
+  trans.header.stamp = ROSVisualizerHelper::get_time_from_seconds(timestamp);
   trans.header.frame_id = "global";
   trans.child_frame_id = "imu";
   if (publish_global2imu_tf) {
@@ -340,7 +340,7 @@ void ROS2Visualizer::visualize_odometry(double timestamp) {
   // Loop through each camera calibration and publish it
   for (const auto &calib : state->_calib_IMUtoCAM) {
     geometry_msgs::msg::TransformStamped trans_calib = ROSVisualizerHelper::get_stamped_transform_from_pose(_node, calib.second, true);
-    trans_calib.header.stamp = _node->now();
+    trans_calib.header.stamp = ROSVisualizerHelper::get_time_from_seconds(timestamp);
     trans_calib.header.frame_id = "imu";
     trans_calib.child_frame_id = "cam" + std::to_string(calib.first);
     if (publish_calibration_tf) {
