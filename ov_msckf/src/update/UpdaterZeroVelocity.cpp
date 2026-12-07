@@ -108,16 +108,10 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
 
   // If we should integrate the acceleration and say the velocity should be zero
   // Also if we should still inflate the bias based on their random walk noises
-  bool integrated_accel_constraint = false; // use synthetic zero-accel, not integrated zero-velocity
+  bool integrated_accel_constraint = false; // untested
   bool model_time_varying_bias = true;
   bool override_with_disparity_check = true;
   bool explicitly_enforce_zero_motion = false;
-
-  static bool printed_velocity_patch_marker = false;
-  if (!printed_velocity_patch_marker) {
-    PRINT_ERROR(RED "[ZUPT]: ACCEL CONSTRAINT + SMOOTH POSITION CORRECTION ACTIVE (accel+vel)\n" RESET);
-    printed_velocity_patch_marker = true;
-  }
 
   // Order of our Jacobian
   std::vector<std::shared_ptr<Type>> Hx_order;
@@ -223,7 +217,6 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
 
   // Check if the image disparity
   bool disparity_passed = false;
-  bool disparity_valid = false;
   if (override_with_disparity_check) {
 
     // Get the disparity statistics from this image to the previous
@@ -235,7 +228,6 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
     FeatureHelper::compute_disparity(_db, time0_cam, time1_cam, disp_avg, disp_var, num_features);
 
     // Check if this disparity is enough to be classified as moving
-    disparity_valid = (num_features > 20);
     disparity_passed = (disp_avg < _zupt_max_disparity && num_features > 20);
     if (disparity_passed) {
       PRINT_INFO(CYAN "[ZUPT]: passed disparity (%.3f < %.3f, %d features)\n" RESET, disp_avg, _zupt_max_disparity, (int)num_features);
@@ -245,22 +237,16 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
   }
 
   // Check if we are currently zero velocity
-  // We need to pass the chi2 and not be above our velocity threshold.
-  // When a valid disparity measurement exists, require it too to avoid the death spiral where
-  // accepted ZUPT forces velocity to ~0 and causes repeated false accepts during motion.
-  bool chi2_passed = (chi2 <= _options.chi2_multipler * chi2_check);
-  bool velocity_passed = (state->_imu->vel().norm() <= _zupt_max_velocity);
-  bool disparity_ok = (!override_with_disparity_check || !disparity_valid || disparity_passed);
-  if (!chi2_passed || !velocity_passed || !disparity_ok) {
+  // We need to pass the chi2 and not be above our velocity threshold
+  if (!disparity_passed && (chi2 > _options.chi2_multipler * chi2_check || state->_imu->vel().norm() > _zupt_max_velocity)) {
     last_zupt_state_timestamp = 0.0;
     last_zupt_count = 0;
-    _pending_pos_correction.setZero();
-    PRINT_DEBUG(YELLOW "[ZUPT]: rejected |v_IinG| = %.3f (chi2 %.3f > %.3f, disp %s%s, vel %s)\n" RESET, state->_imu->vel().norm(), chi2,
-                _options.chi2_multipler * chi2_check, disparity_passed ? "pass" : "fail", disparity_valid ? "" : "/na", velocity_passed ? "pass" : "fail");
+    PRINT_DEBUG(YELLOW "[ZUPT]: rejected |v_IinG| = %.3f (chi2 %.3f > %.3f)\n" RESET, state->_imu->vel().norm(), chi2,
+                _options.chi2_multipler * chi2_check);
     return false;
   }
-  PRINT_INFO(CYAN "[ZUPT]: accepted |v_IinG| = %.3f (chi2 %.3f < %.3f, disp %s%s, vel %s)\n" RESET, state->_imu->vel().norm(), chi2,
-             _options.chi2_multipler * chi2_check, disparity_passed ? "pass" : "fail", disparity_valid ? "" : "/na", velocity_passed ? "pass" : "fail");
+  PRINT_INFO(CYAN "[ZUPT]: accepted |v_IinG| = %.3f (chi2 %.3f < %.3f)\n" RESET, state->_imu->vel().norm(), chi2,
+             _options.chi2_multipler * chi2_check);
 
   // Do our update, only do this update if we have previously detected
   // If we have succeeded, then we should remove the current timestamp feature tracks
@@ -286,23 +272,8 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
       StateHelper::EKFPropagation(state, Phi_order, Phi_order, Phi_bias, Q_bias);
     }
 
-    // Do the full zero-velocity updates so velocity/biases and covariances are corrected, but
-    // hold back the large position correction that leaks through covariance cross-terms.
-    // It is re-applied in small steps below so the pose glides instead of teleporting.
-    Eigen::Vector3d p_before_update = state->_imu->pos();
-
     // Finally move the state time forward
     StateHelper::EKFUpdate(state, Hx_order, H, res, R);
-
-    std::vector<std::shared_ptr<Type>> vel_order;
-    vel_order.push_back(state->_imu->v());
-    Eigen::MatrixXd H_vel = Eigen::MatrixXd::Identity(3, 3);
-    Eigen::VectorXd res_vel = -state->_imu->vel();
-    Eigen::MatrixXd R_vel = 1e-4 * Eigen::MatrixXd::Identity(3, 3);
-    StateHelper::EKFUpdate(state, vel_order, H_vel, res_vel, R_vel);
-    _pending_pos_correction += state->_imu->pos() - p_before_update;
-    state->_imu->p()->set_value(p_before_update);
-
     state->_timestamp = timestamp;
 
   } else {
@@ -350,15 +321,6 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
     StateHelper::EKFUpdate(state, Hx_order, H, res, R);
     StateHelper::marginalize(state, state->_clones_IMU.at(time1_cam));
     state->_clones_IMU.erase(time1_cam);
-  }
-
-  // Apply the pending position correction in small steps so it is smooth rather than a teleport
-  if (_pending_pos_correction.norm() > 1e-9) {
-    Eigen::Vector3d step = _pending_pos_correction;
-    if (step.norm() > _zupt_max_pos_correction)
-      step *= _zupt_max_pos_correction / step.norm();
-    state->_imu->p()->set_value(state->_imu->pos() + step);
-    _pending_pos_correction -= step;
   }
 
   // Finally return

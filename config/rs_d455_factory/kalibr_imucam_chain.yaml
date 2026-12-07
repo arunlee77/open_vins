@@ -1,0 +1,27 @@
+%YAML:1.0
+
+# D455 color @ 848x480, values from THIS camera's factory/on-chip calibration (not Kalibr).
+#  - intrinsics: /d455/color/camera_info K
+#  - distortion: camera_info gives 5-coef plumb_bob
+#      [-0.056189246, 0.066031471, -0.000270350, 0.000266083, k3=-0.020719582]
+#    OpenVINS radtan takes 4 coefs; simply dropping k3 gives up to 23 px error in the corners.
+#    The coefs below are a least-squares 4-coef refit of the 5-coef model over the full image
+#    (0.22 px rms, 2.6 px max at the extreme corners).
+#  - T_cam_imu: tf2_echo d455_color_optical_frame d455_imu_optical_frame
+#    (pose of the IMU optical frame in the color optical frame; IMU msgs use d455_imu_optical_frame)
+#  - timeshift: not provided by the factory calibration; color and IMU share the device clock -> 0.
+
+cam0:
+  T_cam_imu:
+    - [0.999998000, -0.000010000, 0.001999974, -0.029]
+    - [0.000000000, 0.999987500, 0.004999979, -0.007]
+    - [-0.001999999, -0.004999969, 0.999985500, -0.016]
+    - [0.0, 0.0, 0.0, 1.0]
+  cam_overlaps: []
+  camera_model: pinhole
+  distortion_coeffs: [-0.04246979875466322, 0.030824983765213684, -0.0002455755706919768, 0.00023377139125649478]
+  distortion_model: radtan
+  intrinsics: [422.2958984375, 421.76116943359375, 416.4610900878906, 245.33975219726562]
+  resolution: [848, 480]
+  rostopic: /d455/color/image_raw
+  timeshift_cam_imu: 0.0
