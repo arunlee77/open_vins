@@ -223,6 +223,7 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
 
   // Check if the image disparity
   bool disparity_passed = false;
+  bool disparity_valid = false;
   if (override_with_disparity_check) {
 
     // Get the disparity statistics from this image to the previous
@@ -234,6 +235,7 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
     FeatureHelper::compute_disparity(_db, time0_cam, time1_cam, disp_avg, disp_var, num_features);
 
     // Check if this disparity is enough to be classified as moving
+    disparity_valid = (num_features > 20);
     disparity_passed = (disp_avg < _zupt_max_disparity && num_features > 20);
     if (disparity_passed) {
       PRINT_INFO(CYAN "[ZUPT]: passed disparity (%.3f < %.3f, %d features)\n" RESET, disp_avg, _zupt_max_disparity, (int)num_features);
@@ -244,19 +246,21 @@ bool UpdaterZeroVelocity::try_update(std::shared_ptr<State> state, double timest
 
   // Check if we are currently zero velocity
   // We need to pass the chi2 and not be above our velocity threshold.
-  // Disparity alone is not trusted as an override because blur/low texture can mimic stillness during motion.
+  // When a valid disparity measurement exists, require it too to avoid the death spiral where
+  // accepted ZUPT forces velocity to ~0 and causes repeated false accepts during motion.
   bool chi2_passed = (chi2 <= _options.chi2_multipler * chi2_check);
   bool velocity_passed = (state->_imu->vel().norm() <= _zupt_max_velocity);
-  if (!chi2_passed || !velocity_passed) {
+  bool disparity_ok = (!override_with_disparity_check || !disparity_valid || disparity_passed);
+  if (!chi2_passed || !velocity_passed || !disparity_ok) {
     last_zupt_state_timestamp = 0.0;
     last_zupt_count = 0;
     _pending_pos_correction.setZero();
-    PRINT_DEBUG(YELLOW "[ZUPT]: rejected |v_IinG| = %.3f (chi2 %.3f > %.3f, disp %s, vel %s)\n" RESET, state->_imu->vel().norm(), chi2,
-                _options.chi2_multipler * chi2_check, disparity_passed ? "pass" : "fail", velocity_passed ? "pass" : "fail");
+    PRINT_DEBUG(YELLOW "[ZUPT]: rejected |v_IinG| = %.3f (chi2 %.3f > %.3f, disp %s%s, vel %s)\n" RESET, state->_imu->vel().norm(), chi2,
+                _options.chi2_multipler * chi2_check, disparity_passed ? "pass" : "fail", disparity_valid ? "" : "/na", velocity_passed ? "pass" : "fail");
     return false;
   }
-  PRINT_INFO(CYAN "[ZUPT]: accepted |v_IinG| = %.3f (chi2 %.3f < %.3f, disp %s, vel %s)\n" RESET, state->_imu->vel().norm(), chi2,
-             _options.chi2_multipler * chi2_check, disparity_passed ? "pass" : "fail", velocity_passed ? "pass" : "fail");
+  PRINT_INFO(CYAN "[ZUPT]: accepted |v_IinG| = %.3f (chi2 %.3f < %.3f, disp %s%s, vel %s)\n" RESET, state->_imu->vel().norm(), chi2,
+             _options.chi2_multipler * chi2_check, disparity_passed ? "pass" : "fail", disparity_valid ? "" : "/na", velocity_passed ? "pass" : "fail");
 
   // Do our update, only do this update if we have previously detected
   // If we have succeeded, then we should remove the current timestamp feature tracks
