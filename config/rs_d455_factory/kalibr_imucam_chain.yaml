@@ -9,7 +9,7 @@
 #    (0.22 px rms, 2.6 px max at the extreme corners).
 #  - T_cam_imu: tf2_echo d455_color_optical_frame d455_imu_optical_frame
 #    (pose of the IMU optical frame in the color optical frame; IMU msgs use d455_imu_optical_frame)
-#  - timeshift: not provided by the factory calibration; color and IMU share the device clock -> 0.
+#  - timeshift: estimated online by OpenVINS (calib_cam_timeoffset:=true), converged to -8.7 ms (t_imu = t_cam + dt).
 
 cam0:
   T_cam_imu:
@@ -24,4 +24,4 @@ cam0:
   intrinsics: [422.2958984375, 421.76116943359375, 416.4610900878906, 245.33975219726562]
   resolution: [848, 480]
   rostopic: /d455/color/image_raw
-  timeshift_cam_imu: 0.0
+  timeshift_cam_imu: -0.0087
