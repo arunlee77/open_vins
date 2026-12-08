@@ -124,7 +124,7 @@ def launch_setup(context):
             {"use_stereo": False},
             {"calib_cam_extrinsics": False},
             {"calib_cam_intrinsics": False},
-            {"calib_cam_timeoffset": False},
+            {"calib_cam_timeoffset": _is_true(context, "calib_cam_timeoffset")},
             {"calib_imu_intrinsics": False},
             {"calib_imu_g_sensitivity": False},
             {"try_zupt": _is_true(context, "try_zupt")},
@@ -246,8 +246,13 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument(
             name="try_zupt",
+            default_value="true",
+            description="try zero velocity update (needed for a static mono camera)",
+        ),
+        DeclareLaunchArgument(
+            name="calib_cam_timeoffset",
             default_value="false",
-            description="try zero velocity update (set false if ZUPT was found not working)",
+            description="estimate camera-IMU time offset online",
         ),
     ]
 
